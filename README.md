@@ -34,14 +34,15 @@ Copy a PEM certificate to the clipboard and CertPeek will detect it automaticall
 Build and install to `~/.local/bin/`:
 
 ```bash
-curl -L https://github.com/YOUR_REPO/certpeek/releases/download/latest/certpeek -o ~/.local/bin/certpeek && chmod +x ~/.local/bin/certpeek
+mkdir -p ~/.local/bin
+curl -L https://github.com/MMA92/certpeek/releases/download/latest/certpeek -o ~/.local/bin/certpeek && chmod +x ~/.local/bin/certpeek
 ```
 
 Install systemd service:
 
 ```bash
 mkdir -p ~/.config/systemd/user
-curl -L https://github.com/YOUR_REPO/certpeek/releases/download/latest/certpeek.service -o ~/.config/systemd/user/certpeek.service
+curl -L https://github.com/MMA92/certpeek/releases/download/latest/certpeek.service -o ~/.config/systemd/user/certpeek.service
 systemctl --user daemon-reload
 systemctl --user enable --now certpeek
 journalctl --user -u certpeek -f
