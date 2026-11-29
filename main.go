@@ -132,7 +132,7 @@ func detectDesktop() string {
 	case strings.Contains(s, "hyprland"):
 		return "Hyprland"
 	default:
-		return "unbekannt"
+		return tr("desktop_unknown")
 	}
 }
 
@@ -180,7 +180,7 @@ func parseCertChain(pemText string) []CertData {
 		out = append(out, certDataFromDER(block.Bytes, pemText))
 	}
 	if len(out) == 0 {
-		c := CertData{ParseError: "kein PEM-Zertifikat gefunden", Raw: firstNLines(pemText, 12)}
+		c := CertData{ParseError: tr("no_pem_found"), Raw: firstNLines(pemText, 12)}
 		out = append(out, c)
 	}
 	return out
@@ -239,18 +239,18 @@ func chainLinkStatus(chain []CertData, i int) string {
 	}
 	if i == len(chain)-1 {
 		if c.cert.CheckSignatureFrom(c.cert) == nil {
-			return "✓ selbstsigniert (Root)"
+			return tr("link_self_signed")
 		}
-		return "⚠ nicht selbstsigniert - Root fehlt in der Kette"
+		return tr("link_missing_root")
 	}
 	next := chain[i+1]
 	if next.cert == nil {
-		return "⚠ nächstes Zertifikat fehlerhaft"
+		return tr("link_next_broken")
 	}
 	if c.cert.CheckSignatureFrom(next.cert) == nil {
-		return "✓ signiert von #" + fmt.Sprint(i+2) + " (" + next.Subject + ")"
+		return fmt.Sprintf(tr("link_signed_by"), i+2, next.Subject)
 	}
-	return "✗ NICHT signiert von #" + fmt.Sprint(i+2) + " - Kette gebrochen"
+	return fmt.Sprintf(tr("link_broken"), i+2)
 }
 
 // expiryColor determines the highlight color for a certificate's validity
@@ -283,9 +283,9 @@ func expirySuffix(notAfter time.Time) string {
 	days := int(remaining.Hours() / 24)
 	switch {
 	case remaining < 0:
-		return fmt.Sprintf("  [ABGELAUFEN seit %d Tagen]", -days)
+		return fmt.Sprintf(tr("expired_since_days"), -days)
 	case remaining < expiryWarnDays*24*time.Hour:
-		return fmt.Sprintf("  [läuft in %d Tagen ab]", days)
+		return fmt.Sprintf(tr("expires_in_days"), days)
 	default:
 		return ""
 	}
@@ -371,18 +371,18 @@ func kvSection(title string, rows [][2]string) fyne.CanvasObject {
 // the color it should be shown with (valid/warning/error).
 func certStatus(c CertData) (string, color.Color) {
 	if c.ParseError != "" {
-		return "Fehler", theme.Color(theme.ColorNameError)
+		return tr("error_badge"), theme.Color(theme.ColorNameError)
 	}
 	remaining := time.Until(c.NotAfterTime)
 	switch {
 	case remaining < 0:
-		return "Expired", theme.Color(theme.ColorNameError)
+		return tr("badge_expired"), theme.Color(theme.ColorNameError)
 	case remaining < expiryWarnDays*24*time.Hour:
 		// Red, same as Expired - a cert expiring in under 30 days needs to
 		// stand out immediately, not blend in as a mild yellow warning.
-		return "Expiring soon", theme.Color(theme.ColorNameError)
+		return tr("badge_expiring_soon"), theme.Color(theme.ColorNameError)
 	default:
-		return "Valid", activePalette.Valid
+		return tr("badge_valid"), activePalette.Valid
 	}
 }
 
@@ -392,7 +392,7 @@ func certStatus(c CertData) (string, color.Color) {
 func renderCertCard(c CertData) fyne.CanvasObject {
 	if c.ParseError != "" {
 		return container.NewVBox(
-			widget.NewLabelWithStyle("Kein lesbares Zertifikat", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+			widget.NewLabelWithStyle(tr("no_readable_cert"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 			widget.NewLabel(c.ParseError),
 		)
 	}
@@ -401,11 +401,13 @@ func renderCertCard(c CertData) fyne.CanvasObject {
 	title := widget.NewLabelWithStyle(commonName(c.Subject), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	title.TextStyle.Bold = true
 
-	copyAll := widget.NewButtonWithIcon("Copy all", theme.ContentCopyIcon(), func() {
+	copyAll := widget.NewButtonWithIcon(tr("copy_all"), theme.ContentCopyIcon(), func() {
 		summary := fmt.Sprintf(
-			"Subject: %s\nIssuer: %s\nSerial: %s\nVersion: %s\nValid from: %s\nValid until: %s\nSignature algorithm: %s\nPublic key: %s\nSHA-256: %s\nSHA-1: %s\nSAN: %s",
-			c.Subject, c.Issuer, c.Serial, c.Version, c.NotBefore, c.NotAfter, c.SigAlgo, c.PubKeyAlgo,
-			c.Fingerprint, c.FingerprintSHA1, sanSummary(c),
+			"%s: %s\n%s: %s\n%s: %s\n%s: %s\n%s: %s\n%s: %s\n%s: %s\n%s: %s\nSHA-256: %s\nSHA-1: %s\n%s: %s",
+			tr("f_subject"), c.Subject, tr("f_issuer"), c.Issuer, tr("f_serial"), c.Serial,
+			tr("f_version"), c.Version, tr("f_valid_from"), c.NotBefore, tr("f_valid_until"), c.NotAfter,
+			tr("f_sig_algo"), c.SigAlgo, tr("f_pubkey"), c.PubKeyAlgo,
+			c.Fingerprint, c.FingerprintSHA1, tr("f_san"), sanSummary(c),
 		)
 		_ = clipboard.WriteAll(summary)
 	})
@@ -416,28 +418,28 @@ func renderCertCard(c CertData) fyne.CanvasObject {
 		copyAll,
 	)
 
-	general := kvSection("General", [][2]string{
-		{"Subject", c.Subject},
-		{"Issuer", c.Issuer},
-		{"Serial", c.Serial},
-		{"Version", c.Version},
-		{"Valid from", c.NotBefore},
-		{"Valid until", c.NotAfter + expirySuffix(c.NotAfterTime)},
-		{"Signature algorithm", c.SigAlgo},
-		{"Public key", c.PubKeyAlgo},
-		{"Is CA", c.IsCA},
+	general := kvSection(tr("section_general"), [][2]string{
+		{tr("f_subject"), c.Subject},
+		{tr("f_issuer"), c.Issuer},
+		{tr("f_serial"), c.Serial},
+		{tr("f_version"), c.Version},
+		{tr("f_valid_from"), c.NotBefore},
+		{tr("f_valid_until"), c.NotAfter + expirySuffix(c.NotAfterTime)},
+		{tr("f_sig_algo"), c.SigAlgo},
+		{tr("f_pubkey"), c.PubKeyAlgo},
+		{tr("f_is_ca"), c.IsCA},
 	})
 
-	fingerprints := kvSection("Fingerprints", [][2]string{
+	fingerprints := kvSection(tr("section_fingerprints"), [][2]string{
 		{"SHA-256", c.Fingerprint},
 		{"SHA-1", c.FingerprintSHA1},
 	})
 
-	extensions := kvSection("Extensions", [][2]string{
-		{"SAN", sanSummary(c)},
+	extensions := kvSection(tr("section_extensions"), [][2]string{
+		{tr("f_san"), sanSummary(c)},
 	})
 
-	return container.NewVBox(header, metaRow("Base64 snippet", c.ShortID), widget.NewSeparator(), general, widget.NewSeparator(), fingerprints, widget.NewSeparator(), extensions)
+	return container.NewVBox(header, metaRow(tr("base64_snippet"), c.ShortID), widget.NewSeparator(), general, widget.NewSeparator(), fingerprints, widget.NewSeparator(), extensions)
 }
 
 // sanSummary joins all subject alternative names into one comma-separated
@@ -477,16 +479,16 @@ func chainSummaryCard(pos, total int, c CertData, linkStatus string) fyne.Canvas
 	}
 
 	rows := [][2]string{
-		{"Subject", c.Subject},
-		{"Issuer", c.Issuer},
-		{"Valid until", c.NotAfter + expirySuffix(c.NotAfterTime)},
+		{tr("f_subject"), c.Subject},
+		{tr("f_issuer"), c.Issuer},
+		{tr("f_valid_until"), c.NotAfter + expirySuffix(c.NotAfterTime)},
 		{"SHA-256", c.Fingerprint},
 	}
 	if linkStatus != "" {
-		rows = append(rows, [2]string{"Kettenprüfung", linkStatus})
+		rows = append(rows, [2]string{tr("chain_check"), linkStatus})
 	}
 
-	box := container.NewVBox(header, metaRow("Base64 snippet", c.ShortID), kvSection("", rows))
+	box := container.NewVBox(header, metaRow(tr("base64_snippet"), c.ShortID), kvSection("", rows))
 	if pos < total {
 		box.Add(widget.NewLabel("  ↓"))
 	}
@@ -572,16 +574,16 @@ func main() {
 	w.SetIcon(icon)
 	w.Resize(fyne.NewSize(1100, 800))
 
-	status := widget.NewLabel("Warte auf PEM-Zertifikat in der Zwischenablage ...")
-	desktopLabel := widget.NewLabel("Desktop: " + detectDesktop())
-	parseState := widget.NewLabel("Parse: -")
+	status := widget.NewLabel(tr("waiting"))
+	desktopLabel := widget.NewLabel(tr("desktop_label") + detectDesktop())
+	parseState := widget.NewLabel(tr("parse_dash"))
 
 	raw := widget.NewMultiLineEntry()
 	raw.Disable()
 	preview := widget.NewMultiLineEntry()
 	preview.Disable()
 
-	autoOpen := widget.NewCheck("Auto öffnen bei erkanntem Zertifikat", func(v bool) {
+	autoOpen := widget.NewCheck(tr("auto_open"), func(v bool) {
 		prefs.SetBool(autoOpenKey, v)
 	})
 	autoOpen.SetChecked(prefs.BoolWithFallback(autoOpenKey, false))
@@ -595,11 +597,11 @@ func main() {
 		lastChain = chain
 		c := chain[0]
 		if c.ParseError != "" {
-			status.SetText("Clipboard enthält kein lesbares Zertifikat")
-			parseState.SetText("Parse: " + c.ParseError)
+			status.SetText(tr("clipboard_unreadable"))
+			parseState.SetText(tr("parse_error") + c.ParseError)
 		} else {
-			status.SetText("PEM-Zertifikat erkannt")
-			parseState.SetText("Parse: ok")
+			status.SetText(tr("cert_detected"))
+			parseState.SetText(tr("parse_ok"))
 		}
 		raw.SetText(c.Raw)
 		preview.SetText(c.Raw)
@@ -614,31 +616,31 @@ func main() {
 				chainBox.Add(chainSummaryCard(i+1, len(chain), cc, chainLinkStatus(chain, i)))
 			}
 		} else {
-			chainBox.Add(widget.NewLabel("Nur ein Zertifikat gefunden (kein Bundle)."))
+			chainBox.Add(widget.NewLabel(tr("single_cert_only")))
 		}
 		chainBox.Refresh()
 	}
 
-	btnRefresh := widget.NewButton("Neu prüfen", func() {
+	btnRefresh := widget.NewButton(tr("btn_refresh"), func() {
 		text, err := clipboard.ReadAll()
 		if err != nil {
-			status.SetText("Clipboard-Fehler: " + err.Error())
+			status.SetText(tr("clipboard_error") + err.Error())
 			return
 		}
 		if !strings.Contains(text, "-----BEGIN CERTIFICATE-----") {
-			status.SetText("Kein PEM-Zertifikat im Clipboard")
-			parseState.SetText("Parse: -")
+			status.SetText(tr("clipboard_no_pem"))
+			parseState.SetText(tr("parse_dash"))
 			raw.SetText(firstNLines(text, 20))
 			return
 		}
 		updateFromChain(parseCertChain(text))
 	})
 
-	btnDummyBundle := widget.NewButton("Dummy-Kette laden", func() {
+	btnDummyBundle := widget.NewButton(tr("btn_dummy_bundle"), func() {
 		updateFromChain(parseCertChain(dummyBundlePEM))
 	})
 
-	btnQuit := widget.NewButton("Beenden", func() {
+	btnQuit := widget.NewButton(tr("btn_quit"), func() {
 		a.Quit()
 	})
 
@@ -667,9 +669,9 @@ func main() {
 
 	settingsTab := container.NewVBox(
 		autoOpen,
-		widget.NewLabel("Die Einstellung wird automatisch gespeichert."),
+		widget.NewLabel(tr("auto_open_hint")),
 		widget.NewSeparator(),
-		widget.NewLabel("Farbschema"),
+		widget.NewLabel(tr("color_scheme")),
 		themeRow,
 	)
 
@@ -683,20 +685,20 @@ func main() {
 	overview := container.NewVScroll(container.NewPadded(overviewBox))
 
 	rawTab := container.NewVScroll(container.NewVBox(
-		widget.NewLabel("Preview"),
+		widget.NewLabel(tr("preview")),
 		preview,
 		widget.NewSeparator(),
-		widget.NewLabel("Raw"),
+		widget.NewLabel(tr("raw")),
 		raw,
 	))
 
 	chainTab := container.NewVScroll(chainBox)
 
 	tabs := container.NewAppTabs(
-		container.NewTabItem("Übersicht", overview),
-		container.NewTabItem("Kette", chainTab),
-		container.NewTabItem("Raw", rawTab),
-		container.NewTabItem("Einstellungen", settingsTab),
+		container.NewTabItem(tr("tab_overview"), overview),
+		container.NewTabItem(tr("tab_chain"), chainTab),
+		container.NewTabItem(tr("tab_raw"), rawTab),
+		container.NewTabItem(tr("tab_settings"), settingsTab),
 	)
 
 	w.SetContent(container.NewBorder(top, nil, nil, nil, tabs))
@@ -705,13 +707,13 @@ func main() {
 	})
 
 	if desk, ok := interface{}(a).(desktop.App); ok {
-		openItem := fyne.NewMenuItem("Öffnen", func() {
+		openItem := fyne.NewMenuItem(tr("tray_open"), func() {
 			w.Show()
 			w.RequestFocus()
 		})
 		openItem.Icon = theme.ViewFullScreenIcon()
 
-		quitItem := fyne.NewMenuItem("Beenden", func() {
+		quitItem := fyne.NewMenuItem(tr("tray_quit"), func() {
 			a.Quit()
 		})
 
@@ -726,12 +728,12 @@ func main() {
 		fyne.Do(func() {
 			updateFromChain(chain)
 			if chain[0].ParseError == "" {
-				content := "Ein passendes Zertifikat wurde in der Zwischenablage erkannt."
+				content := tr("notif_single")
 				if len(chain) > 1 {
-					content = fmt.Sprintf("Eine Kette mit %d Zertifikaten wurde in der Zwischenablage erkannt.", len(chain))
+					content = fmt.Sprintf(tr("notif_chain"), len(chain))
 				}
 				a.SendNotification(&fyne.Notification{
-					Title:   "Zertifikat gefunden",
+					Title:   tr("notif_title"),
 					Content: content,
 				})
 				if prefs.BoolWithFallback(autoOpenKey, false) {

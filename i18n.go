@@ -1,0 +1,153 @@
+package main
+
+import (
+	"os"
+	"strings"
+)
+
+// detectLang picks "de" if the user's locale env vars say German,
+// otherwise "en". Checked in the order glibc itself uses.
+func detectLang() string {
+	for _, v := range []string{os.Getenv("LC_ALL"), os.Getenv("LC_MESSAGES"), os.Getenv("LANG")} {
+		if strings.HasPrefix(strings.ToLower(v), "de") {
+			return "de"
+		}
+	}
+	return "en"
+}
+
+var lang = detectLang()
+
+// tr returns the UI string for key in the detected language, falling back
+// to the English text (or the key itself) if unset.
+func tr(key string) string {
+	if lang == "de" {
+		if v, ok := stringsDE[key]; ok {
+			return v
+		}
+	}
+	if v, ok := stringsEN[key]; ok {
+		return v
+	}
+	return key
+}
+
+var stringsEN = map[string]string{
+	"waiting":            "Waiting for a PEM certificate on the clipboard ...",
+	"desktop_label":      "Desktop: ",
+	"desktop_unknown":    "unknown",
+	"parse_dash":         "Parse: -",
+	"parse_ok":           "Parse: ok",
+	"parse_error":        "Parse: ",
+	"auto_open":          "Auto-open on detected certificate",
+	"auto_open_hint":     "This setting is saved automatically.",
+	"btn_refresh":        "Check again",
+	"btn_dummy_bundle":   "Load dummy chain",
+	"btn_quit":           "Quit",
+	"tray_open":          "Open",
+	"tray_quit":          "Quit",
+	"notif_title":        "Certificate found",
+	"notif_single":       "A matching certificate was found on the clipboard.",
+	"notif_chain":        "A chain with %d certificates was found on the clipboard.",
+	"color_scheme":       "Color scheme",
+	"tab_overview":       "Overview",
+	"tab_chain":          "Chain",
+	"tab_raw":            "Raw",
+	"tab_settings":       "Settings",
+	"preview":            "Preview",
+	"raw":                "Raw",
+	"clipboard_unreadable": "Clipboard does not contain a readable certificate",
+	"cert_detected":       "PEM certificate detected",
+	"clipboard_error":     "Clipboard error: ",
+	"clipboard_no_pem":    "No PEM certificate on the clipboard",
+	"single_cert_only":    "Only one certificate found (not a bundle).",
+	"no_pem_found":        "no PEM certificate found",
+	"no_readable_cert":    "No readable certificate",
+	"chain_check":         "Chain check",
+	"link_self_signed":    "✓ self-signed (root)",
+	"link_missing_root":   "⚠ not self-signed - root missing from chain",
+	"link_next_broken":    "⚠ next certificate is invalid",
+	"link_signed_by":      "✓ signed by #%d (%s)",
+	"link_broken":         "✗ NOT signed by #%d - chain broken",
+	"error_badge":         "Error",
+	"copy_all":            "Copy all",
+	"section_general":     "General",
+	"section_fingerprints": "Fingerprints",
+	"section_extensions":  "Extensions",
+	"base64_snippet":      "Base64 snippet",
+	"f_subject":           "Subject",
+	"f_issuer":            "Issuer",
+	"f_serial":            "Serial",
+	"f_version":           "Version",
+	"f_valid_from":        "Valid from",
+	"f_valid_until":       "Valid until",
+	"f_sig_algo":          "Signature algorithm",
+	"f_pubkey":            "Public key",
+	"f_is_ca":             "Is CA",
+	"f_san":               "SAN",
+	"badge_expired":       "Expired",
+	"badge_expiring_soon": "Expiring soon",
+	"badge_valid":         "Valid",
+	"expired_since_days":  "  [EXPIRED %d days ago]",
+	"expires_in_days":     "  [expires in %d days]",
+}
+
+var stringsDE = map[string]string{
+	"waiting":              "Warte auf PEM-Zertifikat in der Zwischenablage ...",
+	"desktop_label":        "Desktop: ",
+	"desktop_unknown":      "unbekannt",
+	"parse_dash":           "Parse: -",
+	"parse_ok":             "Parse: ok",
+	"parse_error":          "Parse: ",
+	"auto_open":            "Auto öffnen bei erkanntem Zertifikat",
+	"auto_open_hint":       "Die Einstellung wird automatisch gespeichert.",
+	"btn_refresh":          "Neu prüfen",
+	"btn_dummy_bundle":     "Dummy-Kette laden",
+	"btn_quit":             "Beenden",
+	"tray_open":            "Öffnen",
+	"tray_quit":            "Beenden",
+	"notif_title":          "Zertifikat gefunden",
+	"notif_single":         "Ein passendes Zertifikat wurde in der Zwischenablage erkannt.",
+	"notif_chain":          "Eine Kette mit %d Zertifikaten wurde in der Zwischenablage erkannt.",
+	"color_scheme":         "Farbschema",
+	"tab_overview":         "Übersicht",
+	"tab_chain":            "Kette",
+	"tab_raw":              "Raw",
+	"tab_settings":         "Einstellungen",
+	"preview":              "Preview",
+	"raw":                  "Raw",
+	"clipboard_unreadable": "Clipboard enthält kein lesbares Zertifikat",
+	"cert_detected":        "PEM-Zertifikat erkannt",
+	"clipboard_error":      "Clipboard-Fehler: ",
+	"clipboard_no_pem":     "Kein PEM-Zertifikat im Clipboard",
+	"single_cert_only":     "Nur ein Zertifikat gefunden (kein Bundle).",
+	"no_pem_found":         "kein PEM-Zertifikat gefunden",
+	"no_readable_cert":     "Kein lesbares Zertifikat",
+	"chain_check":          "Kettenprüfung",
+	"link_self_signed":     "✓ selbstsigniert (Root)",
+	"link_missing_root":    "⚠ nicht selbstsigniert - Root fehlt in der Kette",
+	"link_next_broken":     "⚠ nächstes Zertifikat fehlerhaft",
+	"link_signed_by":       "✓ signiert von #%d (%s)",
+	"link_broken":          "✗ NICHT signiert von #%d - Kette gebrochen",
+	"error_badge":          "Fehler",
+	"copy_all":             "Alles kopieren",
+	"section_general":      "Allgemein",
+	"section_fingerprints": "Fingerabdrücke",
+	"section_extensions":   "Erweiterungen",
+	"base64_snippet":       "Base64-Schnipsel",
+	"f_subject":            "Subject",
+	"f_issuer":             "Aussteller",
+	"f_serial":             "Seriennummer",
+	"f_version":            "Version",
+	"f_valid_from":         "Gültig von",
+	"f_valid_until":        "Gültig bis",
+	"f_sig_algo":           "Signaturalgorithmus",
+	"f_pubkey":             "Public Key",
+	"f_is_ca":              "Ist CA",
+	"f_san":                "SAN",
+	"badge_expired":        "Abgelaufen",
+	"badge_expiring_soon":  "Läuft bald ab",
+	"badge_valid":          "Gültig",
+	"expired_since_days":   "  [ABGELAUFEN seit %d Tagen]",
+	"expires_in_days":      "  [läuft in %d Tagen ab]",
+}
