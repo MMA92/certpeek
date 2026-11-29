@@ -31,26 +31,21 @@ go run .
 
 Copy a PEM certificate to the clipboard and CertPeek will detect it automatically.
 
-### Background Service
+### One-line Install
 
-Build and install to `~/.local/bin/`:
+Downloads the latest release binary to `~/.local/bin/` and asks whether to
+set up a systemd `--user` background service (auto-start, clipboard watcher
+logging to `journalctl`):
 
 ```bash
-mkdir -p ~/.local/bin
-curl -L https://github.com/MMA92/certpeek/releases/download/latest/certpeek -o ~/.local/bin/certpeek && chmod +x ~/.local/bin/certpeek
+curl -fsSL https://raw.githubusercontent.com/MMA92/certpeek/main/install.sh | bash
 ```
 
-Install systemd service:
+Follow the background service logs with:
 
 ```bash
-mkdir -p ~/.config/systemd/user
-curl -L https://github.com/MMA92/certpeek/releases/download/latest/certpeek.service -o ~/.config/systemd/user/certpeek.service
-systemctl --user daemon-reload
-systemctl --user enable --now certpeek
 journalctl --user -u certpeek -f
 ```
-
-The service watches your clipboard and logs certificate details to `journalctl`.
 
 ## License
 
