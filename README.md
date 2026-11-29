@@ -4,6 +4,8 @@
 
 CertPeek is a small Go desktop app that watches your clipboard for PEM-encoded X.509 certificates and displays certificate details in a GUI.
 
+![CertPeek overview](docs/screenshot-overview.png)
+
 ## Features
 
 - Clipboard monitoring
@@ -34,14 +36,15 @@ Copy a PEM certificate to the clipboard and CertPeek will detect it automaticall
 Build and install to `~/.local/bin/`:
 
 ```bash
-curl -L https://github.com/YOUR_REPO/certpeek/releases/download/latest/certpeek -o ~/.local/bin/certpeek && chmod +x ~/.local/bin/certpeek
+mkdir -p ~/.local/bin
+curl -L https://github.com/MMA92/certpeek/releases/download/latest/certpeek -o ~/.local/bin/certpeek && chmod +x ~/.local/bin/certpeek
 ```
 
 Install systemd service:
 
 ```bash
 mkdir -p ~/.config/systemd/user
-curl -L https://github.com/YOUR_REPO/certpeek/releases/download/latest/certpeek.service -o ~/.config/systemd/user/certpeek.service
+curl -L https://github.com/MMA92/certpeek/releases/download/latest/certpeek.service -o ~/.config/systemd/user/certpeek.service
 systemctl --user daemon-reload
 systemctl --user enable --now certpeek
 journalctl --user -u certpeek -f
