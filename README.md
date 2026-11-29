@@ -17,7 +17,7 @@ CertPeek is a small Go desktop app that watches your clipboard for PEM-encoded X
 
 ## Requirements
 
-- Go 1.20+
+- Go 1.26+
 - Fyne GUI toolkit
 - Linux desktop environment with tray/notification support
 

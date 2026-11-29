@@ -14,7 +14,6 @@ dist/
 *.out
 
 # Module/cache
-go.sum
 vendor/
 
 # IDEs / editors
