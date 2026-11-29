@@ -6,13 +6,14 @@
 set -euo pipefail
 
 REPO="MMA92/certpeek"
-BASE_URL="https://github.com/${REPO}/releases/download/latest"
+LATEST_URL="https://github.com/${REPO}/releases/latest/download/certpeek-linux-amd64"
+SERVICE_URL="https://raw.githubusercontent.com/${REPO}/main/certpeek.service"
 BIN_DIR="${HOME}/.local/bin"
 SERVICE_DIR="${HOME}/.config/systemd/user"
 
 echo "==> Installing CertPeek to ${BIN_DIR}"
 mkdir -p "${BIN_DIR}"
-curl -fL "${BASE_URL}/certpeek" -o "${BIN_DIR}/certpeek"
+curl -fL "${LATEST_URL}" -o "${BIN_DIR}/certpeek"
 chmod +x "${BIN_DIR}/certpeek"
 echo "==> certpeek installed."
 
@@ -28,7 +29,7 @@ case "${answer}" in
   [yY]|[yY][eE][sS])
     echo "==> Installing systemd service"
     mkdir -p "${SERVICE_DIR}"
-    curl -fL "${BASE_URL}/certpeek.service" -o "${SERVICE_DIR}/certpeek.service"
+    curl -fL "${SERVICE_URL}" -o "${SERVICE_DIR}/certpeek.service"
     systemctl --user daemon-reload
     systemctl --user enable --now certpeek
     echo "==> Service enabled. Follow logs with: journalctl --user -u certpeek -f"
