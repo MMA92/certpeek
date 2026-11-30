@@ -24,7 +24,7 @@ esac
 
 # Read from /dev/tty, not stdin: this script is meant to be run via
 # `curl ... | bash`, which occupies stdin with the script itself.
-read -r -p "Set up the systemd --user background service (auto-start, clipboard watcher)? [y/N] " answer < /dev/tty
+read -r -p "Set up the systemd --user service to auto-start the CertPeek GUI (tray icon) at login? [y/N] " answer < /dev/tty
 case "${answer}" in
   [yY]|[yY][eE][sS])
     echo "==> Installing systemd service"

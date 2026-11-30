@@ -1,16 +1,15 @@
 [Unit]
 Description=CertPeek Certificate Monitor
-After=network-online.target
-Wants=network-online.target
+After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/certpeek -service
-Restart=always
+ExecStart=%h/.local/bin/certpeek
+Restart=on-failure
 RestartSec=10
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=certpeek
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target
