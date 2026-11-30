@@ -607,13 +607,17 @@ func main() {
 		updateFromChain(parseCertChain(text))
 	})
 
-	btnDummyBundle := widget.NewButton(tr("btn_dummy_bundle"), func() {
-		updateFromChain(parseCertChain(dummyBundlePEM))
-	})
-
 	btnQuit := widget.NewButton(tr("btn_quit"), func() {
 		a.Quit()
 	})
+
+	buttonRow := container.NewHBox(btnRefresh, btnQuit)
+	if os.Getenv("CERTPEEK_DEBUG") != "" {
+		btnDummyBundle := widget.NewButton(tr("btn_dummy_bundle"), func() {
+			updateFromChain(parseCertChain(dummyBundlePEM))
+		})
+		buttonRow.Add(btnDummyBundle)
+	}
 
 	themeRow := container.NewHBox()
 	var rebuildThemeRow func()
@@ -650,7 +654,7 @@ func main() {
 		desktopLabel,
 		status,
 		parseState,
-		container.NewHBox(btnRefresh, btnDummyBundle, btnQuit),
+		buttonRow,
 	)
 
 	overview := container.NewVScroll(container.NewPadded(overviewBox))
@@ -675,6 +679,17 @@ func main() {
 	w.SetContent(container.NewBorder(top, nil, nil, nil, tabs))
 	w.SetCloseIntercept(func() {
 		w.Hide()
+	})
+	w.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
+		if len(uris) == 0 {
+			return
+		}
+		data, err := os.ReadFile(uris[0].Path())
+		if err != nil {
+			status.SetText(tr("clipboard_error") + err.Error())
+			return
+		}
+		updateFromChain(parseCertChain(string(data)))
 	})
 
 	if desk, ok := interface{}(a).(desktop.App); ok {
