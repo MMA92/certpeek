@@ -8,10 +8,8 @@ import (
 	"crypto/x509"
 	_ "embed"
 	"encoding/pem"
-	"flag"
 	"fmt"
 	"image/color"
-	"log/syslog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -508,19 +506,6 @@ func watchClipboard(onChain func([]CertData)) {
 	}
 }
 
-func runService(logger *syslog.Writer) {
-	logger.Info("CertPeek service started")
-	watchClipboard(func(chain []CertData) {
-		for i, c := range chain {
-			if c.ParseError == "" {
-				logger.Info(fmt.Sprintf("Cert %d/%d found: Subject=%s, NotAfter=%s", i+1, len(chain), c.Subject, c.NotAfter))
-			} else {
-				logger.Info(fmt.Sprintf("Cert parse error: %s", c.ParseError))
-			}
-		}
-	})
-}
-
 // acquireSingleInstanceLock takes an exclusive, non-blocking flock on a
 // well-known lock file so only one CertPeek process (GUI or service) runs
 // at a time. The returned file must be kept open for the process lifetime;
@@ -545,20 +530,6 @@ func main() {
 		os.Exit(1)
 	}
 	defer lock.Close()
-
-	serviceMode := flag.Bool("service", false, "run as background service (syslog output)")
-	flag.Parse()
-
-	if *serviceMode {
-		logger, err := syslog.New(syslog.LOG_INFO, "certpeek")
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "syslog error: %v\n", err)
-			os.Exit(1)
-		}
-		defer logger.Close()
-		runService(logger)
-		return
-	}
 
 	a := app.NewWithID("com.example.certpeek")
 	a.Settings().SetTheme(certPeekTheme{})
