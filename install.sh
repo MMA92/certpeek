@@ -34,7 +34,10 @@ case "${answer}" in
     mkdir -p "${SERVICE_DIR}"
     curl -fL "${SERVICE_URL}" -o "${SERVICE_DIR}/certpeek.service"
     systemctl --user daemon-reload
-    systemctl --user enable --now certpeek
+    systemctl --user enable certpeek
+    # restart (not enable --now): if an older version of the service was
+    # already running, --now is a no-op and keeps the stale instance alive.
+    systemctl --user restart certpeek
     echo "==> Service enabled. Follow logs with: journalctl --user -u certpeek -f"
     ;;
   *)
