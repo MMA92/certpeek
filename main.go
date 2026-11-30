@@ -20,6 +20,7 @@ import (
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
@@ -609,11 +610,26 @@ func main() {
 		updateFromChain(parseCertChain(text))
 	})
 
+	btnOpenFile := widget.NewButton(tr("btn_open_file"), func() {
+		dialog.ShowFileOpen(func(reader fyne.URIReadCloser, err error) {
+			if err != nil || reader == nil {
+				return
+			}
+			defer reader.Close()
+			data, readErr := os.ReadFile(reader.URI().Path())
+			if readErr != nil {
+				status.SetText(tr("clipboard_error") + readErr.Error())
+				return
+			}
+			updateFromChain(parseCertChain(string(data)))
+		}, w)
+	})
+
 	btnQuit := widget.NewButton(tr("btn_quit"), func() {
 		a.Quit()
 	})
 
-	buttonRow := container.NewHBox(btnRefresh, btnQuit)
+	buttonRow := container.NewHBox(btnRefresh, btnOpenFile, btnQuit)
 	if os.Getenv("CERTPEEK_DEBUG") != "" {
 		btnDummyBundle := widget.NewButton(tr("btn_dummy_bundle"), func() {
 			updateFromChain(parseCertChain(dummyBundlePEM))
