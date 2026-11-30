@@ -539,7 +539,9 @@ func main() {
 	prefs := a.Preferences()
 	autoOpenKey := "auto_open"
 	themeKey := "theme_palette"
+	langKey := "ui_lang"
 	activePalette = paletteByName(prefs.StringWithFallback(themeKey, "Charcoal"))
+	lang = resolveLang(prefs.StringWithFallback(langKey, "auto"))
 
 	w := a.NewWindow("CertPeek")
 	w.SetIcon(icon)
@@ -642,12 +644,32 @@ func main() {
 	}
 	rebuildThemeRow()
 
+	langLabels := []string{tr("lang_auto"), tr("lang_en"), tr("lang_de")}
+	langSelect := widget.NewSelect(langLabels, func(label string) {
+		for i, l := range langLabels {
+			if l == label {
+				prefs.SetString(langKey, langNames[i])
+				return
+			}
+		}
+	})
+	langSelect.SetSelected(langLabels[0])
+	for i, name := range langNames {
+		if name == prefs.StringWithFallback(langKey, "auto") {
+			langSelect.SetSelected(langLabels[i])
+		}
+	}
+
 	settingsTab := container.NewVBox(
 		autoOpen,
 		widget.NewLabel(tr("auto_open_hint")),
 		widget.NewSeparator(),
 		widget.NewLabel(tr("color_scheme")),
 		themeRow,
+		widget.NewSeparator(),
+		widget.NewLabel(tr("language")),
+		langSelect,
+		widget.NewLabel(tr("lang_restart_hint")),
 	)
 
 	top := container.NewVBox(

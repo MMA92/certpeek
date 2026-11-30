@@ -16,6 +16,21 @@ func detectLang() string {
 	return "en"
 }
 
+// langNames lists the selectable language codes, in UI order. "auto" keeps
+// the LANG/LC_ALL-based detection.
+var langNames = []string{"auto", "en", "de"}
+
+// resolveLang turns a settings value ("auto", "en", "de") into the actual
+// language used by tr().
+func resolveLang(pref string) string {
+	if pref == "en" || pref == "de" {
+		return pref
+	}
+	return detectLang()
+}
+
+// lang is set once in main() from the persisted preference before any UI
+// strings are built via tr().
 var lang = detectLang()
 
 // tr returns the UI string for key in the detected language, falling back
@@ -50,6 +65,11 @@ var stringsEN = map[string]string{
 	"notif_single":         "A matching certificate was found on the clipboard.",
 	"notif_chain":          "A chain with %d certificates was found on the clipboard.",
 	"color_scheme":         "Color scheme",
+	"language":             "Language",
+	"lang_auto":            "Auto (system)",
+	"lang_en":              "English",
+	"lang_de":              "German",
+	"lang_restart_hint":    "Takes effect after restarting CertPeek.",
 	"tab_overview":         "Overview",
 	"tab_chain":            "Chain",
 	"tab_raw":              "Raw",
@@ -110,6 +130,11 @@ var stringsDE = map[string]string{
 	"notif_single":         "Ein passendes Zertifikat wurde in der Zwischenablage erkannt.",
 	"notif_chain":          "Eine Kette mit %d Zertifikaten wurde in der Zwischenablage erkannt.",
 	"color_scheme":         "Farbschema",
+	"language":             "Sprache",
+	"lang_auto":            "Automatisch (System)",
+	"lang_en":              "Englisch",
+	"lang_de":              "Deutsch",
+	"lang_restart_hint":    "Wirkt nach einem Neustart von CertPeek.",
 	"tab_overview":         "Übersicht",
 	"tab_chain":            "Kette",
 	"tab_raw":              "Raw",
