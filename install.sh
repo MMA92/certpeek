@@ -13,8 +13,11 @@ SERVICE_DIR="${HOME}/.config/systemd/user"
 
 echo "==> Installing CertPeek to ${BIN_DIR}"
 mkdir -p "${BIN_DIR}"
-curl -fL "${LATEST_URL}" -o "${BIN_DIR}/certpeek"
-chmod +x "${BIN_DIR}/certpeek"
+# Download to a temp file first: writing directly onto a running binary
+# fails with "Text file busy". mv is atomic and replaces it safely.
+curl -fL "${LATEST_URL}" -o "${BIN_DIR}/certpeek.new"
+chmod +x "${BIN_DIR}/certpeek.new"
+mv "${BIN_DIR}/certpeek.new" "${BIN_DIR}/certpeek"
 echo "==> certpeek installed."
 
 case "${PATH}" in
