@@ -5,11 +5,13 @@ import (
 	"crypto/rsa"
 	"crypto/sha1"
 	"crypto/sha256"
+	"crypto/tls"
 	"crypto/x509"
 	_ "embed"
 	"encoding/pem"
 	"fmt"
 	"image/color"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -189,6 +191,41 @@ func parseCertChain(pemText string) []CertData {
 // parseCertChain to inspect a bundle containing multiple certificates.
 func parseCert(pemText string) CertData {
 	return parseCertChain(pemText)[0]
+}
+
+// leafHostname picks the hostname a leaf certificate is meant for, so the
+// live-deployment check knows what to connect to: the first SAN DNS name,
+// falling back to the Subject's CN.
+func leafHostname(c CertData) string {
+	if len(c.DNSNames) > 0 {
+		return c.DNSNames[0]
+	}
+	return commonName(c.Subject)
+}
+
+// fetchLiveLeafCert connects to host:443 over TLS and returns the leaf
+// certificate the server actually presents, so it can be compared against
+// a locally loaded certificate (e.g. to confirm a rotation went live).
+// Verification is intentionally skipped (InsecureSkipVerify): the point is
+// to see *what* is being served, not whether it's trusted.
+func fetchLiveLeafCert(host string) (CertData, error) {
+	addr := host
+	if !strings.Contains(addr, ":") {
+		addr += ":443"
+	}
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 5 * time.Second}, "tcp", addr, &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		return CertData{}, err
+	}
+	defer conn.Close()
+
+	peers := conn.ConnectionState().PeerCertificates
+	if len(peers) == 0 {
+		return CertData{}, fmt.Errorf("server presented no certificate")
+	}
+	der := peers[0].Raw
+	raw := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	return certDataFromDER(der, raw), nil
 }
 
 func certDataFromDER(der []byte, rawSource string) CertData {
@@ -629,7 +666,33 @@ func main() {
 		a.Quit()
 	})
 
-	buttonRow := container.NewHBox(btnRefresh, btnOpenFile, btnQuit)
+	liveCheckStatus := widget.NewLabel("")
+	var btnLiveCheck *widget.Button
+	btnLiveCheck = widget.NewButton(tr("btn_live_check"), func() {
+		if lastChain == nil {
+			return
+		}
+		host := leafHostname(lastChain[0])
+		btnLiveCheck.Disable()
+		liveCheckStatus.SetText(fmt.Sprintf(tr("live_check_running"), host))
+		go func() {
+			live, err := fetchLiveLeafCert(host)
+			fyne.Do(func() {
+				defer btnLiveCheck.Enable()
+				if err != nil {
+					liveCheckStatus.SetText(fmt.Sprintf(tr("live_check_error"), host, err.Error()))
+					return
+				}
+				if live.Fingerprint == lastChain[0].Fingerprint {
+					liveCheckStatus.SetText(fmt.Sprintf(tr("live_check_match"), host))
+				} else {
+					liveCheckStatus.SetText(fmt.Sprintf(tr("live_check_mismatch"), host, live.NotAfter, live.Fingerprint))
+				}
+			})
+		}()
+	})
+
+	buttonRow := container.NewHBox(btnRefresh, btnOpenFile, btnLiveCheck, btnQuit)
 	if os.Getenv("CERTPEEK_DEBUG") != "" {
 		btnDummyBundle := widget.NewButton(tr("btn_dummy_bundle"), func() {
 			updateFromChain(parseCertChain(dummyBundlePEM))
@@ -693,6 +756,7 @@ func main() {
 		status,
 		parseState,
 		buttonRow,
+		liveCheckStatus,
 	)
 
 	overview := container.NewVScroll(container.NewPadded(overviewBox))
