@@ -40,6 +40,9 @@ var dummyCertPEM string
 //go:embed testdata/dummy_bundle.pem
 var dummyBundlePEM string
 
+//go:embed testdata/dummy_csr.pem
+var dummyCSRPEM string
+
 // expiryWarnDays defines how many days before expiry a certificate is
 // considered "expiring soon" and highlighted in orange.
 const expiryWarnDays = 30
@@ -67,6 +70,11 @@ type CertData struct {
 	// "MIID0TCC...p/JY". Useful for eyeballing
 	// which certificate is which in a bundle without comparing fingerprints.
 	ShortID string
+
+	// IsCSR marks this CertData as parsed from a PEM "CERTIFICATE REQUEST"
+	// block rather than an issued certificate: no validity period, issuer,
+	// or CA flag exist yet, only what was requested.
+	IsCSR bool
 
 	// cert holds the parsed certificate for chain-link verification
 	// (CheckSignatureFrom). Not used for display.
@@ -104,13 +112,19 @@ func shortID(der []byte) string {
 // pubKeyDescription returns a human-readable public key summary like
 // "RSA 2048 bit" or "ECDSA P-256", matching common certificate viewers.
 func pubKeyDescription(cert *x509.Certificate) string {
-	switch pub := cert.PublicKey.(type) {
+	return pubKeyDescriptionFor(cert.PublicKey, cert.PublicKeyAlgorithm)
+}
+
+// pubKeyDescriptionFor is the algorithm shared by certificates and CSRs:
+// both expose a PublicKey plus a PublicKeyAlgorithm fallback.
+func pubKeyDescriptionFor(pubKey any, algo x509.PublicKeyAlgorithm) string {
+	switch pub := pubKey.(type) {
 	case *rsa.PublicKey:
 		return fmt.Sprintf("RSA %d bit", pub.N.BitLen())
 	case *ecdsa.PublicKey:
 		return "ECDSA " + pub.Curve.Params().Name
 	default:
-		return cert.PublicKeyAlgorithm.String()
+		return algo.String()
 	}
 }
 
@@ -175,10 +189,12 @@ func parseCertChain(pemText string) []CertData {
 		if block == nil {
 			break
 		}
-		if block.Type != "CERTIFICATE" {
-			continue
+		switch block.Type {
+		case "CERTIFICATE":
+			out = append(out, certDataFromDER(block.Bytes, pemText))
+		case "CERTIFICATE REQUEST", "NEW CERTIFICATE REQUEST":
+			out = append(out, csrDataFromDER(block.Bytes, pemText))
 		}
-		out = append(out, certDataFromDER(block.Bytes, pemText))
 	}
 	if len(out) == 0 {
 		c := CertData{ParseError: tr("no_pem_found"), Raw: firstNLines(pemText, 12)}
@@ -191,6 +207,40 @@ func parseCertChain(pemText string) []CertData {
 // parseCertChain to inspect a bundle containing multiple certificates.
 func parseCert(pemText string) CertData {
 	return parseCertChain(pemText)[0]
+}
+
+// csrDataFromDER parses a PKCS#10 certificate signing request and maps it
+// onto CertData so it can reuse the same cards/sections as an issued
+// certificate. Fields that don't exist yet (issuer, validity, CA flag,
+// serial) are left empty; renderCertCard hides them when IsCSR is set.
+func csrDataFromDER(der []byte, rawSource string) CertData {
+	out := CertData{Raw: firstNLines(rawSource, 20), IsCSR: true}
+
+	csr, err := x509.ParseCertificateRequest(der)
+	if err != nil {
+		out.ParseError = err.Error()
+		out.Raw = firstNLines(rawSource, 12)
+		return out
+	}
+
+	sum256 := sha256.Sum256(csr.Raw)
+	sum1 := sha1.Sum(csr.Raw)
+	ips := make([]string, 0, len(csr.IPAddresses))
+	for _, ip := range csr.IPAddresses {
+		ips = append(ips, ip.String())
+	}
+
+	out.Subject = csr.Subject.String()
+	out.SigAlgo = csr.SignatureAlgorithm.String()
+	out.Fingerprint = fmt.Sprintf("%X", sum256[:])
+	out.FingerprintSHA1 = fmt.Sprintf("%X", sum1[:])
+	out.PubKeyAlgo = pubKeyDescriptionFor(csr.PublicKey, csr.PublicKeyAlgorithm)
+	out.DNSNames = append([]string(nil), csr.DNSNames...)
+	out.Emails = append([]string(nil), csr.EmailAddresses...)
+	out.IPs = ips
+	out.ShortID = shortID(der)
+
+	return out
 }
 
 // leafHostname picks the hostname a leaf certificate is meant for, so the
@@ -409,6 +459,9 @@ func certStatus(c CertData) (string, color.Color) {
 	if c.ParseError != "" {
 		return tr("error_badge"), theme.Color(theme.ColorNameError)
 	}
+	if c.IsCSR {
+		return tr("badge_csr"), activePalette.Loud
+	}
 	remaining := time.Until(c.NotAfterTime)
 	switch {
 	case remaining < 0:
@@ -437,34 +490,24 @@ func renderCertCard(c CertData) fyne.CanvasObject {
 	title := widget.NewLabelWithStyle(commonName(c.Subject), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	title.TextStyle.Bold = true
 
-	copyAll := widget.NewButtonWithIcon(tr("copy_all"), theme.ContentCopyIcon(), func() {
-		summary := fmt.Sprintf(
-			"%s: %s\n%s: %s\n%s: %s\n%s: %s\n%s: %s\n%s: %s\n%s: %s\n%s: %s\nSHA-256: %s\nSHA-1: %s\n%s: %s",
-			tr("f_subject"), c.Subject, tr("f_issuer"), c.Issuer, tr("f_serial"), c.Serial,
-			tr("f_version"), c.Version, tr("f_valid_from"), c.NotBefore, tr("f_valid_until"), c.NotAfter,
-			tr("f_sig_algo"), c.SigAlgo, tr("f_pubkey"), c.PubKeyAlgo,
-			c.Fingerprint, c.FingerprintSHA1, tr("f_san"), sanSummary(c),
+	generalRows := [][2]string{{tr("f_subject"), c.Subject}}
+	if !c.IsCSR {
+		generalRows = append(generalRows,
+			[2]string{tr("f_issuer"), c.Issuer},
+			[2]string{tr("f_serial"), c.Serial},
+			[2]string{tr("f_version"), c.Version},
+			[2]string{tr("f_valid_from"), c.NotBefore},
+			[2]string{tr("f_valid_until"), c.NotAfter + expirySuffix(c.NotAfterTime)},
 		)
-		_ = clipboard.WriteAll(summary)
-	})
-	copyAll.Importance = widget.HighImportance
-
-	header := container.NewBorder(nil, nil,
-		container.NewHBox(title, badge(statusText, statusColor)),
-		copyAll,
+	}
+	generalRows = append(generalRows,
+		[2]string{tr("f_sig_algo"), c.SigAlgo},
+		[2]string{tr("f_pubkey"), c.PubKeyAlgo},
 	)
-
-	general := kvSection(tr("section_general"), [][2]string{
-		{tr("f_subject"), c.Subject},
-		{tr("f_issuer"), c.Issuer},
-		{tr("f_serial"), c.Serial},
-		{tr("f_version"), c.Version},
-		{tr("f_valid_from"), c.NotBefore},
-		{tr("f_valid_until"), c.NotAfter + expirySuffix(c.NotAfterTime)},
-		{tr("f_sig_algo"), c.SigAlgo},
-		{tr("f_pubkey"), c.PubKeyAlgo},
-		{tr("f_is_ca"), c.IsCA},
-	})
+	if !c.IsCSR {
+		generalRows = append(generalRows, [2]string{tr("f_is_ca"), c.IsCA})
+	}
+	general := kvSection(tr("section_general"), generalRows)
 
 	fingerprints := kvSection(tr("section_fingerprints"), [][2]string{
 		{"SHA-256", c.Fingerprint},
@@ -474,6 +517,21 @@ func renderCertCard(c CertData) fyne.CanvasObject {
 	extensions := kvSection(tr("section_extensions"), [][2]string{
 		{tr("f_san"), sanSummary(c)},
 	})
+
+	copyAll := widget.NewButtonWithIcon(tr("copy_all"), theme.ContentCopyIcon(), func() {
+		var b strings.Builder
+		for _, row := range generalRows {
+			fmt.Fprintf(&b, "%s: %s\n", row[0], row[1])
+		}
+		fmt.Fprintf(&b, "SHA-256: %s\nSHA-1: %s\n%s: %s", c.Fingerprint, c.FingerprintSHA1, tr("f_san"), sanSummary(c))
+		_ = clipboard.WriteAll(b.String())
+	})
+	copyAll.Importance = widget.HighImportance
+
+	header := container.NewBorder(nil, nil,
+		container.NewHBox(title, badge(statusText, statusColor)),
+		copyAll,
+	)
 
 	return container.NewVBox(header, metaRow(tr("base64_snippet"), c.ShortID), widget.NewSeparator(), general, widget.NewSeparator(), fingerprints, widget.NewSeparator(), extensions)
 }

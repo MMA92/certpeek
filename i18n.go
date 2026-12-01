@@ -114,6 +114,7 @@ var stringsEN = map[string]string{
 	"badge_expired":        "Expired",
 	"badge_expiring_soon":  "Expiring soon",
 	"badge_valid":          "Valid",
+	"badge_csr":            "Certificate Request",
 	"expired_since_days":   "  [EXPIRED %d days ago]",
 	"expires_in_days":      "  [expires in %d days]",
 }
@@ -185,6 +186,7 @@ var stringsDE = map[string]string{
 	"badge_expired":        "Abgelaufen",
 	"badge_expiring_soon":  "Läuft bald ab",
 	"badge_valid":          "Gültig",
+	"badge_csr":            "Zertifikatsanfrage",
 	"expired_since_days":   "  [ABGELAUFEN seit %d Tagen]",
 	"expires_in_days":      "  [läuft in %d Tagen ab]",
 }

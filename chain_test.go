@@ -26,3 +26,26 @@ func TestParseCertChainSingle(t *testing.T) {
 		t.Fatalf("expected 1 cert, got %d", len(chain))
 	}
 }
+
+func TestParseCertChainCSR(t *testing.T) {
+	chain := parseCertChain(dummyCSRPEM)
+	if len(chain) != 1 {
+		t.Fatalf("expected 1 entry, got %d", len(chain))
+	}
+	c := chain[0]
+	if c.ParseError != "" {
+		t.Fatalf("CSR failed to parse: %s", c.ParseError)
+	}
+	if !c.IsCSR {
+		t.Fatal("expected IsCSR=true")
+	}
+	if c.Subject != "CN=test.blub.com" {
+		t.Fatalf("unexpected subject: %q", c.Subject)
+	}
+	if len(c.DNSNames) != 2 || c.DNSNames[0] != "test.blub.com" {
+		t.Fatalf("unexpected SAN: %v", c.DNSNames)
+	}
+	if c.PubKeyAlgo != "RSA 2048 bit" {
+		t.Fatalf("unexpected pubkey algo: %q", c.PubKeyAlgo)
+	}
+}
