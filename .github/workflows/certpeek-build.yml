@@ -37,11 +37,12 @@ jobs:
       - name: Build
         run: |
           mkdir -p dist
-          go build -trimpath -ldflags="-s -w" -o dist/certpeek-linux-amd64 .
+          go build -trimpath -ldflags="-s -w -X main.version=${GITHUB_REF_NAME}" -o dist/certpeek-linux-amd64 .
 
-      - name: Package tarball
+      - name: Package tarball and checksums
         run: |
           tar -czf dist/certpeek-linux-amd64.tar.gz -C dist certpeek-linux-amd64
+          cd dist && sha256sum certpeek-linux-amd64 certpeek-linux-amd64.tar.gz > checksums.txt
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -56,4 +57,5 @@ jobs:
           files: |
             dist/certpeek-linux-amd64
             dist/certpeek-linux-amd64.tar.gz
+            dist/checksums.txt
           generate_release_notes: true

@@ -626,6 +626,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer lock.Close()
+	lockFile = lock
 
 	a := app.NewWithID("com.example.certpeek")
 	a.Settings().SetTheme(certPeekTheme{})
@@ -852,6 +853,32 @@ func main() {
 		updateFromChain(parseCertChain(string(data)))
 	})
 
+	// runUpdateCheck looks for a newer release and, if found, downloads,
+	// verifies and installs it, then restarts the process in place.
+	// silent suppresses the "you're up to date" / error notifications for
+	// the periodic background check, so only user-triggered checks are
+	// chatty.
+	runUpdateCheck := func(silent bool) {
+		rel, err := checkForUpdate()
+		if err != nil {
+			if !silent {
+				a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_check_failed"), err.Error())})
+			}
+			return
+		}
+		if rel == nil {
+			if !silent {
+				a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: tr("update_none")})
+			}
+			return
+		}
+		a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_installing"), rel.TagName)})
+		if err := applyUpdate(rel); err != nil {
+			a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_failed"), err.Error())})
+		}
+		// On success applyUpdate never returns (the process re-execs).
+	}
+
 	if desk, ok := interface{}(a).(desktop.App); ok {
 		openItem := fyne.NewMenuItem(tr("tray_open"), func() {
 			w.Show()
@@ -859,14 +886,29 @@ func main() {
 		})
 		openItem.Icon = theme.ViewFullScreenIcon()
 
+		updateItem := fyne.NewMenuItem(tr("tray_check_update"), func() {
+			go runUpdateCheck(false)
+		})
+
 		quitItem := fyne.NewMenuItem(tr("tray_quit"), func() {
 			a.Quit()
 		})
 
 		desk.SetSystemTrayIcon(icon)
-		desk.SetSystemTrayMenu(fyne.NewMenu("CertPeek", openItem, quitItem))
+		desk.SetSystemTrayMenu(fyne.NewMenu("CertPeek", openItem, updateItem, quitItem))
 		desk.SetSystemTrayWindow(w)
 	}
+
+	// Check for updates once shortly after startup, then every 12h while
+	// running. Silent: only a found-and-installed update sends a
+	// notification, nothing on "up to date" or transient network errors.
+	go func() {
+		time.Sleep(10 * time.Second)
+		for {
+			runUpdateCheck(true)
+			time.Sleep(12 * time.Hour)
+		}
+	}()
 
 	w.Hide()
 
