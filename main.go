@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"image/color"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -627,6 +628,7 @@ func main() {
 	}
 	defer lock.Close()
 	lockFile = lock
+	log.Printf("certpeek %s starting", version)
 
 	a := app.NewWithID("com.example.certpeek")
 	a.Settings().SetTheme(certPeekTheme{})
@@ -669,9 +671,14 @@ func main() {
 		if c.ParseError != "" {
 			status.SetText(tr("clipboard_unreadable"))
 			parseState.SetText(tr("parse_error") + c.ParseError)
+			// Logged without any certificate content - only that parsing failed.
+			log.Printf("certificate data unreadable")
 		} else {
 			status.SetText(tr("cert_detected"))
 			parseState.SetText(tr("parse_ok"))
+			// Logged without any certificate content (no subject, SAN,
+			// fingerprint, serial or raw PEM) - only the chain length.
+			log.Printf("certificate detected (chain length=%d)", len(chain))
 		}
 		raw.SetText(c.Raw)
 		preview.SetText(c.Raw)
@@ -734,18 +741,26 @@ func main() {
 		host := leafHostname(lastChain[0])
 		btnLiveCheck.Disable()
 		liveCheckStatus.SetText(fmt.Sprintf(tr("live_check_running"), host))
+		log.Printf("live check: connecting to %s", host)
 		go func() {
 			live, err := fetchLiveLeafCert(host)
 			fyne.Do(func() {
 				defer btnLiveCheck.Enable()
 				if err != nil {
 					liveCheckStatus.SetText(fmt.Sprintf(tr("live_check_error"), host, err.Error()))
+					// err is a dial/network error only (TLS verification is
+					// skipped on purpose), so it never contains cert content.
+					log.Printf("live check: connecting to %s failed: %v", host, err)
 					return
 				}
+				// Only the hostname and match/mismatch result are logged -
+				// never the fingerprint, dates or any other cert field.
 				if live.Fingerprint == lastChain[0].Fingerprint {
 					liveCheckStatus.SetText(fmt.Sprintf(tr("live_check_match"), host))
+					log.Printf("live check: %s match", host)
 				} else {
 					liveCheckStatus.SetText(fmt.Sprintf(tr("live_check_mismatch"), host, live.NotAfter, live.Fingerprint))
+					log.Printf("live check: %s mismatch", host)
 				}
 			})
 		}()
@@ -859,21 +874,26 @@ func main() {
 	// the periodic background check, so only user-triggered checks are
 	// chatty.
 	runUpdateCheck := func(silent bool) {
+		log.Printf("update check: contacting GitHub (current version %s)", version)
 		rel, err := checkForUpdate()
 		if err != nil {
+			log.Printf("update check failed: %v", err)
 			if !silent {
 				a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_check_failed"), err.Error())})
 			}
 			return
 		}
 		if rel == nil {
+			log.Printf("update check: up to date")
 			if !silent {
 				a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: tr("update_none")})
 			}
 			return
 		}
+		log.Printf("update check: %s available, installing", rel.TagName)
 		a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_installing"), rel.TagName)})
 		if err := applyUpdate(rel); err != nil {
+			log.Printf("update install failed: %v", err)
 			a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_failed"), err.Error())})
 		}
 		// On success applyUpdate never returns (the process re-execs).
