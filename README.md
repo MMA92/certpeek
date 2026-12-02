@@ -4,6 +4,10 @@
 
 CertPeek is a small Go desktop app that watches your clipboard for PEM-encoded X.509 certificates and displays certificate details in a GUI.
 
+```bash
+curl -fsSL https://raw.githubusercontent.com/MMA92/certpeek/main/install.sh | bash
+```
+
 ![CertPeek overview](docs/screenshot-overview.png)
 
 ## Features
@@ -35,11 +39,7 @@ Copy a PEM certificate to the clipboard and CertPeek will detect it automaticall
 
 Downloads the latest release binary to `~/.local/bin/` and asks whether to
 set up a systemd `--user` service that auto-starts the GUI (with tray icon)
-at login:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/MMA92/certpeek/main/install.sh | bash
-```
+at login.
 
 Follow the service logs with:
 
