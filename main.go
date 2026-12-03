@@ -869,12 +869,23 @@ func main() {
 		btnCheckUpdate,
 	)
 
+	dropZoneRect := canvas.NewRectangle(color.Transparent)
+	dropZoneRect.StrokeColor = activePalette.Loud
+	dropZoneRect.StrokeWidth = 2
+	dropZoneRect.CornerRadius = 8
+	dropZone := container.NewStack(
+		dropZoneRect,
+		container.NewCenter(widget.NewLabel(tr("drop_hint"))),
+	)
+	dropZoneSized := container.New(layout.NewGridWrapLayout(fyne.NewSize(1060, 48)), dropZone)
+
 	top := container.NewVBox(
 		desktopLabel,
 		status,
 		parseState,
 		buttonRow,
 		liveCheckStatus,
+		dropZoneSized,
 	)
 
 	overview := container.NewVScroll(container.NewPadded(overviewBox))
