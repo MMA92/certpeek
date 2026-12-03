@@ -813,6 +813,48 @@ func main() {
 		}
 	}
 
+	// runUpdateCheck looks for a newer release and, if found, downloads,
+	// verifies and installs it, then restarts the process in place.
+	// silent suppresses the "you're up to date" / error notifications for
+	// the periodic background check, so only user-triggered checks are
+	// chatty.
+	runUpdateCheck := func(silent bool) {
+		log.Printf("update check: contacting GitHub (current version %s)", version)
+		rel, err := checkForUpdate()
+		if err != nil {
+			log.Printf("update check failed: %v", err)
+			if !silent {
+				a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_check_failed"), err.Error())})
+			}
+			return
+		}
+		if rel == nil {
+			log.Printf("update check: up to date")
+			if !silent {
+				a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: tr("update_none")})
+			}
+			return
+		}
+		log.Printf("update check: %s available, installing", rel.TagName)
+		a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_installing"), rel.TagName)})
+		if err := applyUpdate(rel); err != nil {
+			log.Printf("update install failed: %v", err)
+			a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_failed"), err.Error())})
+		}
+		// On success applyUpdate never returns (the process re-execs).
+	}
+
+	btnCheckUpdate := widget.NewButton(tr("btn_check_update"), nil)
+	btnCheckUpdate.OnTapped = func() {
+		btnCheckUpdate.Disable()
+		btnCheckUpdate.SetText(tr("btn_checking_update"))
+		go func() {
+			runUpdateCheck(false)
+			btnCheckUpdate.SetText(tr("btn_check_update"))
+			btnCheckUpdate.Enable()
+		}()
+	}
+
 	settingsTab := container.NewVBox(
 		autoOpen,
 		widget.NewLabel(tr("auto_open_hint")),
@@ -823,6 +865,8 @@ func main() {
 		widget.NewLabel(tr("language")),
 		langSelect,
 		widget.NewLabel(tr("lang_restart_hint")),
+		widget.NewSeparator(),
+		btnCheckUpdate,
 	)
 
 	top := container.NewVBox(
@@ -867,37 +911,6 @@ func main() {
 		}
 		updateFromChain(parseCertChain(string(data)))
 	})
-
-	// runUpdateCheck looks for a newer release and, if found, downloads,
-	// verifies and installs it, then restarts the process in place.
-	// silent suppresses the "you're up to date" / error notifications for
-	// the periodic background check, so only user-triggered checks are
-	// chatty.
-	runUpdateCheck := func(silent bool) {
-		log.Printf("update check: contacting GitHub (current version %s)", version)
-		rel, err := checkForUpdate()
-		if err != nil {
-			log.Printf("update check failed: %v", err)
-			if !silent {
-				a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_check_failed"), err.Error())})
-			}
-			return
-		}
-		if rel == nil {
-			log.Printf("update check: up to date")
-			if !silent {
-				a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: tr("update_none")})
-			}
-			return
-		}
-		log.Printf("update check: %s available, installing", rel.TagName)
-		a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_installing"), rel.TagName)})
-		if err := applyUpdate(rel); err != nil {
-			log.Printf("update install failed: %v", err)
-			a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_failed"), err.Error())})
-		}
-		// On success applyUpdate never returns (the process re-execs).
-	}
 
 	if desk, ok := interface{}(a).(desktop.App); ok {
 		openItem := fyne.NewMenuItem(tr("tray_open"), func() {
