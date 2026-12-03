@@ -48,6 +48,22 @@ var dummyCSRPEM string
 // considered "expiring soon" and highlighted in orange.
 const expiryWarnDays = 30
 
+// maxCertFileSize rejects absurdly large drops/opens before they're read
+// into memory. Real cert/chain/bundle files are a few KB.
+const maxCertFileSize = 1 << 20 // 1 MiB
+
+// readCertFile reads path, refusing anything bigger than maxCertFileSize.
+func readCertFile(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > maxCertFileSize {
+		return nil, fmt.Errorf(tr("file_too_large"), info.Size(), maxCertFileSize)
+	}
+	return os.ReadFile(path)
+}
+
 type CertData struct {
 	ParseError      string
 	Subject         string
@@ -719,7 +735,7 @@ func main() {
 				return
 			}
 			defer reader.Close()
-			data, readErr := os.ReadFile(reader.URI().Path())
+			data, readErr := readCertFile(reader.URI().Path())
 			if readErr != nil {
 				status.SetText(tr("clipboard_error") + readErr.Error())
 				return
@@ -915,7 +931,7 @@ func main() {
 		if len(uris) == 0 {
 			return
 		}
-		data, err := os.ReadFile(uris[0].Path())
+		data, err := readCertFile(uris[0].Path())
 		if err != nil {
 			status.SetText(tr("clipboard_error") + err.Error())
 			return
