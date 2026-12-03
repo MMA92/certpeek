@@ -607,13 +607,19 @@ func chainSummaryCard(pos, total int, c CertData, linkStatus string) fyne.Canvas
 	return box
 }
 
-func watchClipboard(onChain func([]CertData)) {
+// watchClipboard polls the clipboard every second for a new PEM certificate.
+// enabled is checked on every tick so the feature can be toggled at runtime
+// without restarting the poll loop; while disabled the clipboard is never
+// read.
+func watchClipboard(enabled func() bool, onChain func([]CertData)) {
 	last := ""
 	for {
-		text, err := clipboard.ReadAll()
-		if err == nil && text != last && strings.Contains(text, "-----BEGIN CERTIFICATE-----") {
-			last = text
-			onChain(parseCertChain(text))
+		if enabled() {
+			text, err := clipboard.ReadAll()
+			if err == nil && text != last && strings.Contains(text, "-----BEGIN CERTIFICATE-----") {
+				last = text
+				onChain(parseCertChain(text))
+			}
 		}
 		time.Sleep(1 * time.Second)
 	}
@@ -653,6 +659,7 @@ func main() {
 
 	prefs := a.Preferences()
 	autoOpenKey := "auto_open"
+	clipboardWatchKey := "clipboard_watch"
 	themeKey := "theme_palette"
 	langKey := "ui_lang"
 	activePalette = paletteByName(prefs.StringWithFallback(themeKey, "Charcoal"))
@@ -675,6 +682,11 @@ func main() {
 		prefs.SetBool(autoOpenKey, v)
 	})
 	autoOpen.SetChecked(prefs.BoolWithFallback(autoOpenKey, false))
+
+	clipboardWatch := widget.NewCheck(tr("clipboard_watch"), func(v bool) {
+		prefs.SetBool(clipboardWatchKey, v)
+	})
+	clipboardWatch.SetChecked(prefs.BoolWithFallback(clipboardWatchKey, true))
 
 	overviewBox := container.NewVBox()
 	chainBox := container.NewVBox()
@@ -875,6 +887,9 @@ func main() {
 		autoOpen,
 		widget.NewLabel(tr("auto_open_hint")),
 		widget.NewSeparator(),
+		clipboardWatch,
+		widget.NewLabel(tr("clipboard_watch_hint")),
+		widget.NewSeparator(),
 		widget.NewLabel(tr("color_scheme")),
 		themeRow,
 		widget.NewSeparator(),
@@ -972,7 +987,9 @@ func main() {
 
 	w.Hide()
 
-	go watchClipboard(func(chain []CertData) {
+	go watchClipboard(func() bool {
+		return prefs.BoolWithFallback(clipboardWatchKey, true)
+	}, func(chain []CertData) {
 		fyne.Do(func() {
 			updateFromChain(chain)
 			if chain[0].ParseError == "" {
