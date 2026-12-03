@@ -8,8 +8,8 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"runtime"
 	"strings"
-	"syscall"
 )
 
 // version is overwritten at build time via -ldflags "-X main.version=vX.Y.Z"
@@ -57,8 +57,13 @@ func (r *releaseInfo) assetURL(name string) string {
 // ordering - fine as long as releases are tagged in increasing order and
 // never republished out of sequence. Swap in a semver compare if that
 // assumption ever breaks.
+//
+// The in-app updater only supports Linux (updateAssetName is a single
+// hardcoded Linux binary name). On any other OS this always reports "no
+// update" rather than downloading a Linux binary over the running
+// executable; Windows users re-run install.ps1 to get the latest release.
 func checkForUpdate() (*releaseInfo, error) {
-	if version == "dev" {
+	if version == "dev" || runtime.GOOS != "linux" {
 		return nil, nil
 	}
 	req, err := http.NewRequest(http.MethodGet, githubAPIBase+"/repos/"+updateRepo+"/releases/latest", nil)
@@ -169,5 +174,5 @@ func applyUpdate(rel *releaseInfo) error {
 	if lockFile != nil {
 		lockFile.Close()
 	}
-	return syscall.Exec(exePath, os.Args, os.Environ())
+	return restartInPlace(exePath)
 }
