@@ -669,9 +669,21 @@ func main() {
 	w.SetIcon(icon)
 	w.Resize(fyne.NewSize(1100, 800))
 
+	// retranslate holds one callback per static piece of UI text. Running
+	// all of them (see applyLanguage below) re-sets every label/button to
+	// the newly selected language without restarting the app. Labels whose
+	// text reflects live state (status, parseState, liveCheckStatus) are
+	// deliberately left out: they catch up to the new language next time
+	// that state changes, which is good enough and avoids tracking which
+	// dynamic phrase is currently shown.
+	var retranslate []func()
+
 	status := widget.NewLabel(tr("waiting"))
 	desktopLabel := widget.NewLabel(tr("desktop_label") + detectDesktop())
 	parseState := widget.NewLabel(tr("parse_dash"))
+	retranslate = append(retranslate, func() {
+		desktopLabel.SetText(tr("desktop_label") + detectDesktop())
+	})
 
 	raw := widget.NewMultiLineEntry()
 	raw.Disable()
@@ -682,11 +694,19 @@ func main() {
 		prefs.SetBool(autoOpenKey, v)
 	})
 	autoOpen.SetChecked(prefs.BoolWithFallback(autoOpenKey, false))
+	retranslate = append(retranslate, func() {
+		autoOpen.Text = tr("auto_open")
+		autoOpen.Refresh()
+	})
 
 	clipboardWatch := widget.NewCheck(tr("clipboard_watch"), func(v bool) {
 		prefs.SetBool(clipboardWatchKey, v)
 	})
 	clipboardWatch.SetChecked(prefs.BoolWithFallback(clipboardWatchKey, true))
+	retranslate = append(retranslate, func() {
+		clipboardWatch.Text = tr("clipboard_watch")
+		clipboardWatch.Refresh()
+	})
 
 	overviewBox := container.NewVBox()
 	chainBox := container.NewVBox()
@@ -740,6 +760,7 @@ func main() {
 		}
 		updateFromChain(parseCertChain(text))
 	})
+	retranslate = append(retranslate, func() { btnRefresh.SetText(tr("btn_refresh")) })
 
 	btnOpenFile := widget.NewButton(tr("btn_open_file"), func() {
 		dialog.ShowFileOpen(func(reader fyne.URIReadCloser, err error) {
@@ -755,10 +776,12 @@ func main() {
 			updateFromChain(parseCertChain(string(data)))
 		}, w)
 	})
+	retranslate = append(retranslate, func() { btnOpenFile.SetText(tr("btn_open_file")) })
 
 	btnQuit := widget.NewButton(tr("btn_quit"), func() {
 		a.Quit()
 	})
+	retranslate = append(retranslate, func() { btnQuit.SetText(tr("btn_quit")) })
 
 	liveCheckStatus := widget.NewLabel("")
 	var btnLiveCheck *widget.Button
@@ -793,6 +816,7 @@ func main() {
 			})
 		}()
 	})
+	retranslate = append(retranslate, func() { btnLiveCheck.SetText(tr("btn_live_check")) })
 
 	buttonRow := container.NewHBox(btnRefresh, btnOpenFile, btnLiveCheck, btnQuit)
 	if os.Getenv("CERTPEEK_DEBUG") != "" {
@@ -826,26 +850,56 @@ func main() {
 	rebuildThemeRow()
 
 	langLabels := []string{tr("lang_auto"), tr("lang_en"), tr("lang_de")}
-	langSelect := widget.NewSelect(langLabels, func(label string) {
+	var langSelect *widget.Select
+	// applyLanguage switches the UI language immediately, without
+	// restarting the app: it updates the global lang, re-runs every
+	// registered retranslate callback, re-renders the current cert
+	// (its labels are generated fresh from tr() on each render), and
+	// refreshes the tab titles and the language dropdown's own options.
+	applyLanguage := func(name string) {
+		prefs.SetString(langKey, name)
+		lang = resolveLang(name)
+
+		langLabels = []string{tr("lang_auto"), tr("lang_en"), tr("lang_de")}
+		langSelect.Options = langLabels
+		for i, n := range langNames {
+			if n == name {
+				langSelect.Selected = langLabels[i]
+			}
+		}
+		langSelect.Refresh()
+
+		for _, f := range retranslate {
+			f()
+		}
+		if lastChain != nil {
+			updateFromChain(lastChain)
+		}
+	}
+	langSelect = widget.NewSelect(langLabels, func(label string) {
 		for i, l := range langLabels {
 			if l == label {
-				prefs.SetString(langKey, langNames[i])
+				applyLanguage(langNames[i])
 				return
 			}
 		}
 	})
-	langSelect.SetSelected(langLabels[0])
 	for i, name := range langNames {
 		if name == prefs.StringWithFallback(langKey, "auto") {
-			langSelect.SetSelected(langLabels[i])
+			langSelect.Selected = langLabels[i]
 		}
 	}
+	if langSelect.Selected == "" {
+		langSelect.Selected = langLabels[0]
+	}
 
-	// runUpdateCheck looks for a newer release and, if found, downloads,
-	// verifies and installs it, then restarts the process in place.
+	// runUpdateCheck looks for a newer release and, if found, asks the user
+	// via a confirm dialog before downloading, verifying and installing it
+	// (which then restarts the process in place). Choosing "ignore" just
+	// closes the dialog - the next periodic or manual check asks again.
 	// silent suppresses the "you're up to date" / error notifications for
 	// the periodic background check, so only user-triggered checks are
-	// chatty.
+	// chatty; the update-available dialog itself is never silenced.
 	runUpdateCheck := func(silent bool) {
 		log.Printf("update check: contacting GitHub (current version %s)", version)
 		rel, err := checkForUpdate()
@@ -863,16 +917,32 @@ func main() {
 			}
 			return
 		}
-		log.Printf("update check: %s available, installing", rel.TagName)
-		a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_installing"), rel.TagName)})
-		if err := applyUpdate(rel); err != nil {
-			log.Printf("update install failed: %v", err)
-			a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_failed"), err.Error())})
-		}
-		// On success applyUpdate never returns (the process re-execs).
+		log.Printf("update check: %s available, asking user", rel.TagName)
+		fyne.Do(func() {
+			dialog.ShowConfirm(tr("update_confirm_title"), fmt.Sprintf(tr("update_confirm_message"), rel.TagName), func(install bool) {
+				if !install {
+					log.Printf("update check: %s available, user chose to ignore", rel.TagName)
+					return
+				}
+				a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_installing"), rel.TagName)})
+				go func() {
+					if err := applyUpdate(rel); err != nil {
+						log.Printf("update install failed: %v", err)
+						a.SendNotification(&fyne.Notification{Title: "CertPeek", Content: fmt.Sprintf(tr("update_failed"), err.Error())})
+					}
+					// On success applyUpdate never returns (the process re-execs).
+				}()
+			}, w)
+		})
 	}
 
 	btnCheckUpdate := widget.NewButton(tr("btn_check_update"), nil)
+	retranslate = append(retranslate, func() {
+		if btnCheckUpdate.Disabled() {
+			return
+		}
+		btnCheckUpdate.SetText(tr("btn_check_update"))
+	})
 	btnCheckUpdate.OnTapped = func() {
 		btnCheckUpdate.Disable()
 		btnCheckUpdate.SetText(tr("btn_checking_update"))
@@ -883,19 +953,29 @@ func main() {
 		}()
 	}
 
+	autoOpenHint := widget.NewLabel(tr("auto_open_hint"))
+	clipboardWatchHint := widget.NewLabel(tr("clipboard_watch_hint"))
+	colorSchemeLabel := widget.NewLabel(tr("color_scheme"))
+	languageLabel := widget.NewLabel(tr("language"))
+	retranslate = append(retranslate, func() {
+		autoOpenHint.SetText(tr("auto_open_hint"))
+		clipboardWatchHint.SetText(tr("clipboard_watch_hint"))
+		colorSchemeLabel.SetText(tr("color_scheme"))
+		languageLabel.SetText(tr("language"))
+	})
+
 	settingsTab := container.NewVBox(
 		autoOpen,
-		widget.NewLabel(tr("auto_open_hint")),
+		autoOpenHint,
 		widget.NewSeparator(),
 		clipboardWatch,
-		widget.NewLabel(tr("clipboard_watch_hint")),
+		clipboardWatchHint,
 		widget.NewSeparator(),
-		widget.NewLabel(tr("color_scheme")),
+		colorSchemeLabel,
 		themeRow,
 		widget.NewSeparator(),
-		widget.NewLabel(tr("language")),
+		languageLabel,
 		langSelect,
-		widget.NewLabel(tr("lang_restart_hint")),
 		widget.NewSeparator(),
 		btnCheckUpdate,
 	)
@@ -904,9 +984,11 @@ func main() {
 	dropZoneRect.StrokeColor = activePalette.Loud
 	dropZoneRect.StrokeWidth = 2
 	dropZoneRect.CornerRadius = 8
+	dropHintLabel := widget.NewLabel(tr("drop_hint"))
+	retranslate = append(retranslate, func() { dropHintLabel.SetText(tr("drop_hint")) })
 	dropZone := container.NewStack(
 		dropZoneRect,
-		container.NewCenter(widget.NewLabel(tr("drop_hint"))),
+		container.NewCenter(dropHintLabel),
 	)
 	dropZoneSized := container.New(layout.NewGridWrapLayout(fyne.NewSize(1060, 48)), dropZone)
 
@@ -921,11 +1003,17 @@ func main() {
 
 	overview := container.NewVScroll(container.NewPadded(overviewBox))
 
+	previewLabel := widget.NewLabel(tr("preview"))
+	rawLabel := widget.NewLabel(tr("raw"))
+	retranslate = append(retranslate, func() {
+		previewLabel.SetText(tr("preview"))
+		rawLabel.SetText(tr("raw"))
+	})
 	rawTab := container.NewVScroll(container.NewVBox(
-		widget.NewLabel(tr("preview")),
+		previewLabel,
 		preview,
 		widget.NewSeparator(),
-		widget.NewLabel(tr("raw")),
+		rawLabel,
 		raw,
 	))
 
@@ -937,6 +1025,13 @@ func main() {
 		container.NewTabItem(tr("tab_raw"), rawTab),
 		container.NewTabItem(tr("tab_settings"), settingsTab),
 	)
+	retranslate = append(retranslate, func() {
+		tabs.Items[0].Text = tr("tab_overview")
+		tabs.Items[1].Text = tr("tab_chain")
+		tabs.Items[2].Text = tr("tab_raw")
+		tabs.Items[3].Text = tr("tab_settings")
+		tabs.Refresh()
+	})
 
 	w.SetContent(container.NewBorder(top, nil, nil, nil, tabs))
 	w.SetCloseIntercept(func() {
@@ -972,6 +1067,13 @@ func main() {
 		desk.SetSystemTrayIcon(icon)
 		desk.SetSystemTrayMenu(fyne.NewMenu("CertPeek", openItem, updateItem, quitItem))
 		desk.SetSystemTrayWindow(w)
+
+		retranslate = append(retranslate, func() {
+			openItem.Label = tr("tray_open")
+			updateItem.Label = tr("tray_check_update")
+			quitItem.Label = tr("tray_quit")
+			desk.SetSystemTrayMenu(fyne.NewMenu("CertPeek", openItem, updateItem, quitItem))
+		})
 	}
 
 	// Check for updates once shortly after startup, then every 12h while
