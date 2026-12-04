@@ -14,6 +14,8 @@ import (
 	"log"
 	"net"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -631,6 +633,15 @@ func main() {
 	}
 	defer lock.Close()
 	lockFile = lock
+	if runtime.GOOS == "windows" {
+		// The -H=windowsgui build has no console, so log to a file instead.
+		dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "CertPeek")
+		os.MkdirAll(dir, 0o755)
+		if lf, err := os.OpenFile(filepath.Join(dir, "certpeek.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
+			defer lf.Close()
+			log.SetOutput(lf)
+		}
+	}
 	log.Printf("certpeek %s starting", version)
 
 	a := app.NewWithID("com.example.certpeek")
@@ -1032,8 +1043,10 @@ func main() {
 
 	if desk, ok := interface{}(a).(desktop.App); ok {
 		openItem := fyne.NewMenuItem(tr("tray_open"), func() {
+			log.Printf("tray: open clicked")
 			// Systray callbacks run off the UI thread; Fyne needs fyne.Do for window calls.
 			fyne.Do(func() {
+				log.Printf("tray: showing window")
 				w.Show()
 				w.RequestFocus()
 			})
