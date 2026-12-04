@@ -1032,8 +1032,11 @@ func main() {
 
 	if desk, ok := interface{}(a).(desktop.App); ok {
 		openItem := fyne.NewMenuItem(tr("tray_open"), func() {
-			w.Show()
-			w.RequestFocus()
+			// Systray callbacks run off the UI thread; Fyne needs fyne.Do for window calls.
+			fyne.Do(func() {
+				w.Show()
+				w.RequestFocus()
+			})
 		})
 		openItem.Icon = theme.ViewFullScreenIcon()
 
