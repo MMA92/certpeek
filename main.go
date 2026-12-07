@@ -683,6 +683,7 @@ func main() {
 	clipboardWatchKey := "clipboard_watch"
 	themeKey := "theme_palette"
 	langKey := "ui_lang"
+	showOnStartupKey := "show_on_startup"
 	activePalette = paletteByName(prefs.StringWithFallback(themeKey, "Charcoal"))
 	lang = resolveLang(prefs.StringWithFallback(langKey, "auto"))
 
@@ -728,6 +729,35 @@ func main() {
 		clipboardWatch.Text = tr("clipboard_watch")
 		clipboardWatch.Refresh()
 	})
+
+	showOnStartup := widget.NewCheck(tr("show_on_startup"), func(v bool) {
+		prefs.SetBool(showOnStartupKey, v)
+	})
+	showOnStartup.SetChecked(prefs.BoolWithFallback(showOnStartupKey, false))
+	retranslate = append(retranslate, func() {
+		showOnStartup.Text = tr("show_on_startup")
+		showOnStartup.Refresh()
+	})
+
+	// autostart (Linux systemd --user service) is only offered where it's
+	// actually wired up; elsewhere the checkbox is simply left out of the
+	// settings tab instead of showing a control that can never work.
+	var autostart *widget.Check
+	if autostartSupported() {
+		autostart = widget.NewCheck(tr("autostart_login"), nil)
+		autostart.SetChecked(isAutostartEnabled())
+		autostart.OnChanged = func(v bool) {
+			if err := setAutostartEnabled(v); err != nil {
+				status.SetText(tr("autostart_error") + err.Error())
+				autostart.SetChecked(!v) // reflect the failed change
+				return
+			}
+		}
+		retranslate = append(retranslate, func() {
+			autostart.Text = tr("autostart_login")
+			autostart.Refresh()
+		})
+	}
 
 	overviewBox := container.NewVBox()
 	chainBox := container.NewVBox()
@@ -976,11 +1006,13 @@ func main() {
 
 	autoOpenHint := widget.NewLabel(tr("auto_open_hint"))
 	clipboardWatchHint := widget.NewLabel(tr("clipboard_watch_hint"))
+	showOnStartupHint := widget.NewLabel(tr("show_on_startup_hint"))
 	colorSchemeLabel := widget.NewLabel(tr("color_scheme"))
 	languageLabel := widget.NewLabel(tr("language"))
 	retranslate = append(retranslate, func() {
 		autoOpenHint.SetText(tr("auto_open_hint"))
 		clipboardWatchHint.SetText(tr("clipboard_watch_hint"))
+		showOnStartupHint.SetText(tr("show_on_startup_hint"))
 		colorSchemeLabel.SetText(tr("color_scheme"))
 		languageLabel.SetText(tr("language"))
 	})
@@ -992,6 +1024,9 @@ func main() {
 		clipboardWatch,
 		clipboardWatchHint,
 		widget.NewSeparator(),
+		showOnStartup,
+		showOnStartupHint,
+		widget.NewSeparator(),
 		colorSchemeLabel,
 		themeRow,
 		widget.NewSeparator(),
@@ -1000,6 +1035,13 @@ func main() {
 		widget.NewSeparator(),
 		btnCheckUpdate,
 	)
+	if autostart != nil {
+		autostartHint := widget.NewLabel(tr("autostart_hint"))
+		retranslate = append(retranslate, func() { autostartHint.SetText(tr("autostart_hint")) })
+		settingsTab.Add(widget.NewSeparator())
+		settingsTab.Add(autostart)
+		settingsTab.Add(autostartHint)
+	}
 
 	dropZoneRect := canvas.NewRectangle(color.Transparent)
 	dropZoneRect.StrokeColor = activePalette.Loud
@@ -1113,7 +1155,9 @@ func main() {
 		}
 	}()
 
-	w.Hide()
+	if !prefs.BoolWithFallback(showOnStartupKey, false) {
+		w.Hide()
+	}
 
 	go watchClipboard(func() bool {
 		return prefs.BoolWithFallback(clipboardWatchKey, true)

@@ -129,6 +129,11 @@ var stringsEN = map[string]string{
 	"badge_csr":              "Certificate Request",
 	"expired_since_days":     "  [EXPIRED %d days ago]",
 	"expires_in_days":        "  [expires in %d days]",
+	"autostart_login":        "Start CertPeek automatically at login",
+	"autostart_hint":         "Uses the systemd --user service installed by install.sh. Run install.sh first if this fails.",
+	"autostart_error":        "Could not change autostart: ",
+	"show_on_startup":        "Show window at startup",
+	"show_on_startup_hint":   "When off, CertPeek starts minimized in the tray.",
 }
 
 var stringsDE = map[string]string{
@@ -213,4 +218,9 @@ var stringsDE = map[string]string{
 	"badge_csr":              "Zertifikatsanfrage",
 	"expired_since_days":     "  [ABGELAUFEN seit %d Tagen]",
 	"expires_in_days":        "  [läuft in %d Tagen ab]",
+	"autostart_login":        "CertPeek automatisch beim Login starten",
+	"autostart_hint":         "Nutzt den von install.sh eingerichteten systemd --user Service. Falls das fehlschlägt, zuerst install.sh ausführen.",
+	"autostart_error":        "Autostart konnte nicht geändert werden: ",
+	"show_on_startup":        "Fenster beim Start zeigen",
+	"show_on_startup_hint":   "Wenn aus, startet CertPeek minimiert im Tray.",
 }
