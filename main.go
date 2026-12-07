@@ -673,7 +673,7 @@ func main() {
 	log.SetOutput(newOpenGLDetectingWriter(logOut))
 	log.Printf("certpeek %s starting", version)
 
-	a := app.NewWithID("com.example.certpeek")
+	a := app.NewWithID("io.github.mma92.certpeek")
 	a.Settings().SetTheme(certPeekTheme{})
 	icon := loadIcon()
 	a.SetIcon(icon)
