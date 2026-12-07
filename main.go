@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/rsa"
 	"crypto/sha1"
@@ -11,6 +12,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"image/color"
+	"io"
 	"log"
 	"net"
 	"os"
@@ -625,6 +627,31 @@ func watchClipboard(enabled func() bool, onChain func([]CertData)) {
 	}
 }
 
+// openGLDetectingWriter passes every log line through unchanged, but adds
+// one extra, certpeek-specific line as soon as it sees Fyne/GLFW's generic
+// "driver does not appear to support OpenGL" failure (WGL/GLX/NSGL - the
+// phrasing is the same across platforms). Without this, that failure
+// otherwise leaves the process running invisibly forever: no window, no
+// tray icon, nothing but an easy-to-miss line buried in the log - common on
+// VMs whose graphics device has no 3D acceleration (e.g. plain QXL/VGA).
+type openGLDetectingWriter struct {
+	out io.Writer
+}
+
+func newOpenGLDetectingWriter(out io.Writer) *openGLDetectingWriter {
+	return &openGLDetectingWriter{out: out}
+}
+
+func (w *openGLDetectingWriter) Write(p []byte) (int, error) {
+	if bytes.Contains(p, []byte("does not appear to support OpenGL")) {
+		fmt.Fprintln(w.out, "certpeek: startup failed - no OpenGL support detected. "+
+			"CertPeek needs OpenGL to draw its window and tray icon, so nothing will "+
+			"appear on screen. On a VM, give it a display device with 3D acceleration "+
+			"(e.g. virtio-gpu with accel3d) or install a software OpenGL driver (Mesa3D).")
+	}
+	return w.out.Write(p)
+}
+
 func main() {
 	lock, err := acquireSingleInstanceLock()
 	if err != nil {
@@ -633,15 +660,17 @@ func main() {
 	}
 	defer lock.Close()
 	lockFile = lock
+	var logOut io.Writer = os.Stderr
 	if runtime.GOOS == "windows" {
 		// The -H=windowsgui build has no console, so log to a file instead.
 		dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "CertPeek")
 		os.MkdirAll(dir, 0o755)
 		if lf, err := os.OpenFile(filepath.Join(dir, "certpeek.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
 			defer lf.Close()
-			log.SetOutput(lf)
+			logOut = lf
 		}
 	}
+	log.SetOutput(newOpenGLDetectingWriter(logOut))
 	log.Printf("certpeek %s starting", version)
 
 	a := app.NewWithID("com.example.certpeek")
