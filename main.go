@@ -540,8 +540,10 @@ func main() {
 		}
 	}()
 
-	if !prefs.BoolWithFallback(showOnStartupKey, false) {
-		w.Hide()
+	// Window starts hidden (tray only) unless the user asked for it. Hiding
+	// before a.Run() would be useless: Run/ShowAndRun shows the window anyway.
+	if prefs.BoolWithFallback(showOnStartupKey, false) {
+		w.Show()
 	}
 
 	go watchClipboard(func() bool {
@@ -566,5 +568,5 @@ func main() {
 		})
 	})
 
-	w.ShowAndRun()
+	a.Run()
 }
